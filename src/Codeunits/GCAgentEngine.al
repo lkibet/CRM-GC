@@ -112,3 +112,109 @@ codeunit 50200 "GC Quote Proposal Executor"
         SalesLine.Insert(true);
     end;
 }
+
+// Create a scheduled task inside the originating transaction. A rollback also
+// rolls back the schedule. The scheduler can see the row after the insert commits.
+codeunit 50201 "GC Agent Event Subscribers"
+{
+    // Portal POST and native inserts share one delivery path.
+    [EventSubscriber(ObjectType::Table, Database::"GC Agent Staging", 'OnAfterInsertEvent', '', false, false)]
+    local procedure AfterInsert(var Rec: Record "GC Agent Staging"; RunTrigger: Boolean)
+    begin
+        if not Rec.IsTemporary() and (Rec.Status = Rec.Status::Queued) then
+            Schedule(Rec);
+    end;
+
+    // Modify(true) invoked from AL can supply an xRec buffer already carrying
+    // the new status. Refresh its pre-image while the old row is still persisted
+    // so the after-event sees the real InterventionRequired -> Queued transition.
+    [EventSubscriber(ObjectType::Table, Database::"GC Agent Staging", 'OnBeforeModifyEvent', '', false, false)]
+    local procedure CaptureRequeue(var Rec: Record "GC Agent Staging"; var xRec: Record "GC Agent Staging"; RunTrigger: Boolean)
+    begin
+        if not Rec.IsTemporary() and (Rec.Status = Rec.Status::Queued) then
+            xRec.Get(Rec."Entry No.");
+    end;
+
+    // Ordinary telemetry writes must never start another round of inference.
+    [EventSubscriber(ObjectType::Table, Database::"GC Agent Staging", 'OnAfterModifyEvent', '', false, false)]
+    local procedure AfterModify(var Rec: Record "GC Agent Staging"; var xRec: Record "GC Agent Staging"; RunTrigger: Boolean)
+    begin
+        if not Rec.IsTemporary() and (xRec.Status = xRec.Status::InterventionRequired) and (Rec.Status = Rec.Status::Queued) then
+            Schedule(Rec);
+    end;
+
+    // RecordId and CompanyName ensure the background session reopens the right
+    // table row even when multiple companies have identical entry numbers.
+    local procedure Schedule(var Task: Record "GC Agent Staging")
+    begin
+        TaskScheduler.CreateTask(Codeunit::"GC Webhook Dispatcher", Codeunit::"GC Webhook Error Handler",
+            true, CompanyName(), CurrentDateTime(), Task.RecordId());
+    end;
+}
+
+// The BC service tier and loopback worker run on the same machine. Network I/O
+// occurs only in this scheduled session, outside the original page transaction.
+codeunit 50202 "GC Webhook Dispatcher"
+{
+    TableNo = "GC Agent Staging";
+
+    // Commit releases SQL locks and makes Processing visible to the worker
+    // before its OData GET. Posting before commit risks a 404 or a blocked PATCH.
+    trigger OnRun()
+    var
+        Client: HttpClient;
+        Content: HttpContent;
+        Headers: HttpHeaders;
+        Response: HttpResponseMessage;
+        Payload: JsonObject;
+        Body: Text;
+    begin
+        Rec.LockTable();
+        Rec.Get(Rec."Entry No.");
+        if not (Rec.Status in [Rec.Status::Queued, Rec.Status::Processing]) then
+            exit;
+        if Rec.Status = Rec.Status::Queued then begin
+            Rec.Status := Rec.Status::Processing;
+            Rec.Modify(true);
+        end;
+        Commit();
+
+        Payload.Add('taskSystemId', Format(Rec.SystemId, 0, 4).ToLower());
+        Payload.Add('entryNo', Rec."Entry No.");
+        Payload.Add('customerNo', Rec."Customer No.");
+        Payload.Add('userPrompt', Rec."User Prompt");
+        Payload.Add('humanOverrideNote', Rec."Human Override Note");
+        Payload.WriteTo(Body);
+        Content.WriteFrom(Body);
+        Content.GetHeaders(Headers);
+        Headers.Remove('Content-Type');
+        Headers.Add('Content-Type', 'application/json');
+        if not Client.Post('http://127.0.0.1:8010/webhook/gc-task', Content, Response) then
+            Error('Worker unavailable. Check the loopback listener and extension HTTP permission.');
+        if Response.HttpStatusCode() <> 202 then
+            Error('Worker returned HTTP %1: %2.', Response.HttpStatusCode(), Response.ReasonPhrase());
+    end;
+}
+
+// A failure session may run after Python has already acknowledged the task.
+// Preserve a newer review or terminal result instead of overwriting it.
+codeunit 50203 "GC Webhook Error Handler"
+{
+    TableNo = "GC Agent Staging";
+
+    // Capture the original error before further AL calls can replace it. Only
+    // dispatch failures belong here; Python records provider errors via ETag.
+    trigger OnRun()
+    var
+        Failure: Text;
+    begin
+        Failure := GetLastErrorText();
+        Rec.LockTable();
+        Rec.Get(Rec."Entry No.");
+        if not (Rec.Status in [Rec.Status::Queued, Rec.Status::Processing]) then
+            exit;
+        Rec.Status := Rec.Status::Failed;
+        Rec."Error Message" := CopyStr(Failure, 1, MaxStrLen(Rec."Error Message"));
+        Rec.Modify(true);
+    end;
+}
