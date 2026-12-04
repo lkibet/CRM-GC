@@ -160,3 +160,141 @@ page 50200 "GC Agent Task API"
         ProposalProvided: Boolean;
         JustificationsProvided: Boolean;
 }
+
+// Company-scoped Customer projection. BC calculates the values the worker
+// and portal use; neither consumer maintains a shadow master-data table.
+page 50201 "GC Customer Lookup API"
+{
+    PageType = API;
+    APIPublisher = 'greencom';
+    APIGroup = 'salesAgent';
+    APIVersion = 'v1.0';
+    // A GUID survives document renaming and avoids composite type/number URLs.
+    ODataKeyFields = SystemId;
+    EntityName = 'customer';
+    EntitySetName = 'customers';
+    SourceTable = "Customer";
+    DelayedInsert = true;
+    Editable = false;
+    InsertAllowed = false;
+    ModifyAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(content)
+        {
+            // Each result is an individual BC record within the chosen company.
+            repeater(Details)
+            {
+                // Use immutable identity even if a document or catalog number changes.
+                field(id; Rec.SystemId) { }
+                // Customer numbers link natural-language requests to the native account.
+                field(no; Rec."No.") { }
+                // Show the BC display name when selecting a scenario customer.
+                field(name; Rec.Name) { }
+                // Current ledger exposure is expressed in local currency.
+                field(balanceLcy; Rec."Balance (LCY)") { }
+                // A zero limit has BC’s unlimited-credit meaning.
+                field(creditLimitLcy; Rec."Credit Limit (LCY)") { }
+                // Expose native blocking state so the worker can pause.
+                field(blocked; Rec.Blocked) { }
+                // Terms remain under customer master-data control.
+                field(paymentTermsCode; Rec."Payment Terms Code") { }
+            }
+        }
+    }
+}
+
+// Company-scoped Item projection. BC calculates the values the worker
+// and portal use; neither consumer maintains a shadow master-data table.
+page 50202 "GC Item Catalog API"
+{
+    PageType = API;
+    APIPublisher = 'greencom';
+    APIGroup = 'salesAgent';
+    APIVersion = 'v1.0';
+    // A GUID survives document renaming and avoids composite type/number URLs.
+    ODataKeyFields = SystemId;
+    EntityName = 'item';
+    EntitySetName = 'items';
+    SourceTable = "Item";
+    DelayedInsert = true;
+    Editable = false;
+    InsertAllowed = false;
+    ModifyAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(content)
+        {
+            // Each result is an individual BC record within the chosen company.
+            repeater(Details)
+            {
+                // Use immutable identity even if a document or catalog number changes.
+                field(id; Rec.SystemId) { }
+                // The proposal must identify an actual item number.
+                field(no; Rec."No.") { }
+                // Human-language search resolves to catalog descriptions.
+                field(description; Rec.Description) { }
+                // List price gives a preliminary LCY credit estimate.
+                field(unitPrice; Rec."Unit Price") { }
+                // Base-unit availability informs the deterministic stock gate.
+                field(inventory; Rec.Inventory) { }
+                // A blocked item must not become an executable suggestion.
+                field(blocked; Rec.Blocked) { }
+                // Sales-specific blocking also prevents a valid quote.
+                field(salesBlocked; Rec."Sales Blocked") { }
+            }
+        }
+    }
+}
+
+// Company-scoped Sales Header projection. BC calculates the values the worker
+// and portal use; neither consumer maintains a shadow master-data table.
+page 50204 "GC Sales Quote API"
+{
+    PageType = API;
+    APIPublisher = 'greencom';
+    APIGroup = 'salesAgent';
+    APIVersion = 'v1.0';
+    // A GUID survives document renaming and avoids composite type/number URLs.
+    ODataKeyFields = SystemId;
+    EntityName = 'salesQuote';
+    EntitySetName = 'salesQuotes';
+    SourceTable = "Sales Header";
+    SourceTableView = where("Document Type" = const(Quote));
+    DelayedInsert = true;
+    Editable = false;
+    InsertAllowed = false;
+    ModifyAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(content)
+        {
+            // Each result is an individual BC record within the chosen company.
+            repeater(Details)
+            {
+                // Use immutable identity even if a document or catalog number changes.
+                field(id; Rec.SystemId) { }
+                // Display the official number assigned by BC.
+                field(no; Rec."No.") { }
+                // Tie the quote back to its native customer key.
+                field(sellToCustomerNo; Rec."Sell-to Customer No.") { }
+                // Use the name captured on the quote itself.
+                field(sellToCustomerName; Rec."Sell-to Customer Name") { }
+                // Allow a presenter to identify the current documents.
+                field(documentDate; Rec."Document Date") { }
+                // Expose the BC document lifecycle independently of agent status.
+                field(status; Rec.Status) { }
+                // Display the sum of native sales lines including VAT.
+                field(amountIncludingVat; Rec."Amount Including VAT") { }
+                // A blank code denotes company local currency.
+                field(currencyCode; Rec."Currency Code") { }
+            }
+        }
+    }
+}
