@@ -1,0 +1,428 @@
+<!doctype html>
+<!-- Greencom's presentation tier. The portal reads company records through the
+     local Python worker. Only the Business Central extension persists a request,
+     an edited proposal, a human decision or an official sales quote. -->
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#153c31"><title>Greencom AI Sales &amp; Quote Assistant — Powered by Business Central 28.0</title>
+<!-- Core controls have local styles to support offline presentations. -->
+<script async src="https://cdn.tailwindcss.com"></script>
+<style>
+/* A persistent navigation bar separates work in progress from sales documents.
+   Use text as well as color for every workflow state. */
+:root{color-scheme:light;--ink:#182c26;--muted:#52665d;--line:#d2ded6;--forest:#164a37;--green:#106342;--pale:#eff6ef;--paper:#f5f7f3}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.5 "Inter","Segoe UI",sans-serif}
+h1,h2,h3,h4,p{margin:0}button,input,select,textarea{font:inherit}button,summary{cursor:pointer}button{border:0}button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid #bd831f;outline-offset:3px}[hidden]{display:none!important}
+.frame{max-width:1440px;margin:auto;padding-inline:clamp(1rem,4vw,3.75rem)}header{background:#123d30;color:#fff}
+.bar,.brand,.nav,.row,.spread,.actions,.stats,.line,.list-head{display:flex;align-items:center;gap:.7rem}.spread,.list-head{justify-content:space-between}.actions,.stats{flex-wrap:wrap}
+.bar{min-height:68px;justify-content:space-between;flex-wrap:wrap;padding-block:.7rem}.brand{font-size:1.38rem;letter-spacing:-.045em;font-weight:750;gap:.55rem}
+.mark{width:27px;height:27px;border:6px solid #c1ed94;border-right-color:transparent;border-radius:50%;position:relative;transform:rotate(-18deg)}.mark:after{content:"";position:absolute;right:-5px;top:8px;width:12px;height:5px;background:#c1ed94}
+.brand small{font-size:.88rem;font-weight:500;letter-spacing:0;border-left:1px solid #608276;padding-left:.8rem;margin-left:.3rem;color:#e2eee6}
+.nav{gap:.3rem}.nav button,.nav a{background:transparent;color:#e5f1e8;text-decoration:none;padding:.5rem .8rem;border-radius:6px;font-size:.94rem}
+.nav button[aria-current=page]{background:#345e4e;color:white;font-weight:650}.nav button:hover,.nav a:hover{background:#345e4e}
+.indicator{font-size:.85rem;color:#edf7eb;white-space:nowrap}.dot{display:inline-block;width:.6rem;height:.6rem;background:#e8a958;border-radius:50%;margin-right:.35rem}.online{background:#aee48e}
+/* Start with an ordinary sales request. Sample scenarios are secondary shortcuts
+   so first-time users can distinguish their own work from a presentation. */
+main{padding-block:1.75rem 3rem}h1{font-size:clamp(2rem,3.7vw,3.35rem);line-height:1.08;letter-spacing:-.055em;font-weight:640}
+.lede{margin-top:.45rem;color:var(--muted);max-width:65ch}.hero{margin-bottom:1.15rem}.hero .spread{gap:1.5rem}
+.btn{display:inline-flex;justify-content:center;align-items:center;gap:.45rem;border-radius:7px;padding:.6rem 1rem;font-weight:650;line-height:1.3;background:white;color:var(--forest);border:1px solid #b3c5ba}
+.btn.primary{background:var(--green);border-color:var(--green);color:white}.btn.primary:hover{background:#0a5034}.btn:hover,.text-btn:hover{background:#e7f1e6}
+.text-btn{color:var(--green);background:transparent;border-radius:5px;padding:.35rem .5rem;font-weight:650;font-size:.9rem}
+.examples{margin-top:1.15rem;color:var(--forest)}summary{font-weight:620}.examples .actions{margin-top:.55rem}.example{background:#e8f3e6;border-color:#bdd3bf}
+h2{font-size:1.35rem;letter-spacing:-.035em;font-weight:670}h3{font-size:1.12rem;letter-spacing:-.02em;font-weight:660}
+.meta,.help{color:var(--muted);font-size:.9rem}.sync{margin:1rem 0 .6rem;font-size:.85rem;color:var(--muted)}
+/* An inbox keeps one request in view at a time. Each row includes the original
+   request and a human-readable state so users can predict the next action. */
+.desk{display:grid;grid-template-columns:minmax(265px,.7fr) minmax(0,1.55fr);gap:1.1rem;align-items:start}
+.panel,dialog{border:1px solid var(--line);background:white;border-radius:12px;box-shadow:0 3px 10px #163a2310}
+.inbox-head,.detail,.ledger-head{padding:1.15rem 1.3rem}.inbox-head{border-bottom:1px solid var(--line)}.inbox-head label{font-size:.9rem}
+.queue{max-height:69vh;overflow:auto;padding:.35rem}.queue-btn{display:block;width:100%;text-align:left;background:white;border:1px solid transparent;border-radius:7px;padding:.8rem .85rem;color:var(--ink);margin:.15rem 0}
+.queue-btn:hover{background:#f3f7f1}.queue-btn[aria-current=true]{background:#edf5eb;border-color:#a8c5ac;box-shadow:inset 3px 0 var(--green)}
+.queue-btn strong,.queue-btn small{display:block}.queue-btn strong{margin:.25rem 0;font-size:.99rem;line-height:1.35;overflow-wrap:anywhere}.queue-btn small{color:var(--muted);font-size:.85rem}
+.tag{display:inline-block;border-radius:999px;background:#edf0ee;color:#465b50;padding:.18rem .6rem;font-size:.82rem;font-weight:640}
+.tag.InterventionRequired{background:#fff0cb;color:#795018}.tag.PendingReview,.tag.Executed{background:#dff0dc;color:#285e36}.tag.Failed{background:#fae5df;color:#843c2d}
+.detail{min-height:350px}.detail h2{font-size:clamp(1.4rem,2.2vw,1.95rem);margin:.65rem 0 .15rem;line-height:1.2;overflow-wrap:anywhere}
+.prompt{color:#43594e;margin-bottom:1rem;overflow-wrap:anywhere;white-space:pre-line}
+.next{border-radius:9px;background:#eef5eb;border:1px solid #d4e4d0;padding:.95rem 1rem;margin:1rem 0}.next.InterventionRequired{background:#fff7e6;border-color:#eedbb0}.next.Failed{background:#fff1ec;border-color:#eecdbf}
+.next p{margin:.3rem 0;overflow-wrap:anywhere}.actions{margin-top:.75rem}.section{margin-top:1.15rem}.section h3{margin-bottom:.5rem}
+.facts{margin-top:1rem;border-top:1px solid var(--line);padding-top:.8rem}.facts p,.facts li{margin:.4rem 0;overflow-wrap:anywhere}.facts ul{padding-left:1.2rem}.empty{padding:1.5rem;color:var(--muted)}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:.94rem}th,td{padding:.72rem .75rem;text-align:left;border-bottom:1px solid #e1e9e2}th{font-size:.86rem;color:var(--muted);background:#f3f7f2;white-space:nowrap}.numeric{text-align:right;font-variant-numeric:tabular-nums}
+.notice{border-radius:7px;padding:.6rem .85rem;background:#e4f1e1;color:#295334;margin-bottom:.7rem}.error{background:#fff0d9;color:#71450d}
+label{display:block;font-weight:600;margin:.6rem 0 .25rem}input,textarea,select{width:100%;border:1px solid #aebfb3;background:#fff;color:var(--ink);border-radius:6px;padding:.58rem .65rem}
+textarea{resize:vertical}.inline-label{display:flex;align-items:center;gap:.5rem}.inline-label input{width:auto}
+/* Native modal focus and Escape handling preserve the reviewed version while
+   polling continues underneath. All edits are explicit Save or Cancel operations. */
+dialog{padding:0;margin:auto;width:min(620px,94vw);max-height:88vh;overflow:auto;color:var(--ink)}dialog::backdrop{background:#112f2566}
+.dialog-head,.dialog-body{padding:1.1rem 1.35rem}.dialog-head{border-bottom:1px solid var(--line)}.dialog-body{padding-top:.7rem}.dialog-body>p{margin:.35rem 0 .65rem}.dialog-body .actions{margin:1rem 0 .15rem}
+.edit-line{display:grid;grid-template-columns:minmax(0,1fr) 6.5rem auto;gap:.5rem;align-items:end;margin:.5rem 0}.edit-line label{font-size:.88rem}.json{font: .9rem/1.5 Consolas,monospace}
+@media(max-width:820px){.brand small{display:none}.desk{grid-template-columns:minmax(210px,.6fr) minmax(0,1fr)}.frame{padding-inline:1rem}}
+@media(max-width:650px){.bar{gap:.2rem .7rem}.nav{order:3;width:100%}.hero .spread{align-items:flex-start;flex-direction:column;gap:.8rem}.desk{grid-template-columns:1fr}.queue{max-height:16rem}.detail{min-height:0}.edit-line{grid-template-columns:minmax(0,1fr) 5rem}.edit-line button{justify-self:start}.inbox-head,.detail,.dialog-body,.dialog-head{padding:1rem}}
+</style></head><body class="antialiased">
+<!-- Navigation is shared by the active work queue, official quote ledger and short user guide. -->
+<header><div class="frame bar"><div class="brand"><i class="mark" aria-hidden="true"></i>Greencom <small>AI Sales &amp; Quote Assistant</small></div>
+<nav class="nav" aria-label="Sales workspace"><button id="nav-desk" aria-current="page">Request desk</button><button id="nav-quotes">Sales quotes</button><button id="guide">Quick guide</button></nav>
+<div class="indicator"><i id="dot" class="dot"></i><span id="connection">Connecting to BC280</span> <span id="mode" class="pill-mode"></span></div></div></header>
+<main class="frame"><div id="setup" role="status" class="notice error" hidden></div><div id="notice" role="status" class="notice" hidden></div>
+<section id="desk-view" aria-labelledby="desk-title"><div class="hero"><div class="spread"><div><h1 id="desk-title">Sales request desk</h1><p class="lede">Tell us what your customer needs. Review the proposed items, answer any questions, then create the sales quote.</p></div><button class="btn primary" id="open-request">+ New request</button></div>
+<!-- Examples explicitly start real staging requests. The ordinary new-request path is always visible. -->
+<details class="examples"><summary>Try a sample request</summary><div class="actions"><button class="btn example" id="standard">Standard quote proposal</button><button class="btn example" id="exception">Stock exception</button></div><p class="help">Each sample starts a request using a real BC customer and item. The stock example asks for more units than are available.</p></details></div>
+<div class="desk"><aside class="panel"><div class="inbox-head"><div class="list-head"><h2>Requests</h2><span id="task-count" class="meta"></span></div>
+<label for="filter">Show requests</label><select id="filter"><option value="all">All recent requests</option><option value="attention">Needs my attention</option><option value="running">In progress</option><option value="done">Quotes created</option></select></div>
+<div id="queue" class="queue" aria-label="Request list"><p class="empty">Loading requests…</p></div></aside>
+<!-- Selection is independent of list order; a background update cannot switch the request under review. -->
+<section class="panel detail" id="detail" tabindex="-1" aria-label="Selected request"><p class="empty">Loading request details…</p></section></div></section>
+<!-- Only native Sales Header records appear here. A staged draft stays in the desk until approved. -->
+<section id="quotes-view" aria-labelledby="quotes-title" hidden><div class="hero"><h1 id="quotes-title">Sales quotes</h1><p class="lede">These are the sales documents in Business Central. Open a related request to see how a quote was prepared.</p></div><div class="panel"><div class="ledger-head spread"><h2>Business Central quotes</h2><span id="quote-count" class="meta"></span></div><div class="table-wrap"><table><thead><tr><th>Quote no.</th><th>Customer</th><th>Amount incl. VAT</th><th>Status</th><th>Request</th></tr></thead><tbody id="quotes"></tbody></table></div><p id="quote-empty" class="empty">Loading sales quotes…</p></div></section>
+<div class="sync spread"><span id="sync" class="tabular-nums">Connecting to Business Central 28.0…</span><button class="text-btn" id="refresh">Refresh now</button></div>
+</main>
+<!-- One modal hosts request input, proposal editing and guidance. Each form
+     captures the request's ETag when opened and keeps its own unsaved values. -->
+<dialog id="dialog" aria-labelledby="dialog-title"><div class="spread dialog-head"><h2 id="dialog-title"></h2><button id="close" class="text-btn" aria-label="Close dialog">Close</button></div><div id="dialog-body" class="dialog-body"></div></dialog>
+<script>
+'use strict';
+// DOM construction keeps BC names, model output and human instructions as text.
+// State below contains display snapshots only; every durable action calls BC.
+const $ = id => document.getElementById(id);
+const state = { tasks:[], quotes:[], customers:[], items:[], selected:null, view:'desk', catalogVersion:0 };
+const statuses = {Queued:'Waiting to start',Processing:'Checking request',InterventionRequired:'Needs your reply',PendingReview:'Ready for review',Executed:'Quote created',Failed:'Request failed',Rejected:'Declined'};
+const pending = t => ['PendingReview','InterventionRequired'].includes(t.status);
+const statusText = t => statuses[t.status] || t.status;
+const nameOf = t => state.customers.find(c=>c.no===t.customerNo)?.name || t.customerNo;
+const itemName = no => state.items.find(i=>i.no===no)?.description || no;
+// Guided intake preserves its original machine-readable prompt in BC. Resolve
+// the exact catalog item for display so two requests for the same customer
+// can be distinguished immediately by their item and requested quantity.
+function requestedItem(t) {
+  const match=/^Quote ([\d.]+) base units of item \[(.+)\]\.$/.exec(t.userPrompt);
+  if(!match)return null;
+  const item=state.items.find(i=>i.no===match[2]);
+  return item ? {item,quantity:Number(match[1])} : null;
+}
+function node(tag,text,classes) {
+  const e=document.createElement(tag);
+  if (text!==undefined) e.textContent=text;
+  if (classes) e.className=classes;
+  return e;
+}
+// Button type is explicit so an auxiliary editor control never submits a form.
+function button(text,action,classes='btn') {
+  const b=node('button',text,classes); b.type='button'; b.onclick=action; return b;
+}
+function note(target,text,isError=false) {
+  target.textContent=text; target.hidden=!text; target.classList.toggle('error',isError);
+}
+// The proxy translates BC conflicts into actionable HTTP errors. Keep the
+// current form open when a concurrent reviewer has already changed the draft.
+async function api(path,body) {
+  const options=body===undefined ? {cache:'no-store'} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
+  const r=await fetch(path,options);
+  if (!r.ok) {
+    const result=await r.json().catch(()=>({}));
+    if ([409,412].includes(r.status)) throw new Error('This request changed. Close this form and reopen the latest request before continuing.');
+    throw new Error(typeof result.detail==='string' ? result.detail : 'The request could not be completed. Please try again.');
+  }
+  return r.json();
+}
+// All mutations run once per click, and display errors next to the action.
+async function busy(b,work,target=$('notice')) {
+  b.disabled=true;
+  try { await work(); } catch(e) { note(target,e.message,true); }
+  finally { b.disabled=false; }
+}
+function endpoint(task,action) { return '/api/portal/tasks/'+encodeURIComponent(task.id)+'/'+action; }
+// Form controls get unique labels even when several quote lines are editable.
+let controlId=0;
+function field(parent,title,control) {
+  control.id='field-'+(++controlId);
+  const wrap=node('div'), label=node('label',title); label.htmlFor=control.id;
+  wrap.append(label,control); parent.append(wrap); return control;
+}
+function options(rows,display,current='') {
+  const s=node('select'); s.required=true;
+  s.add(new Option('Choose…',''));
+  for (const row of rows) s.add(new Option(display(row),row.no));
+  if (current && !rows.some(r=>r.no===current)) s.add(new Option(current,current));
+  s.value=current; return s;
+}
+// Cache names for display only. Re-read the catalog whenever a presenter
+// starts a request or edits lines so selections come from current BC records.
+let catalogFetch;
+async function catalog() {
+  if (!catalogFetch) catalogFetch=Promise.all([api('/api/portal/customers'),api('/api/portal/items')]).then(([customers,items])=>{
+    state.customers=customers; state.items=items; state.catalogVersion++; renderDesk();
+  }).finally(()=>{catalogFetch=null;});
+  return catalogFetch;
+}
+const availableCustomers = () => state.customers.filter(c=>['','_x0020_'].includes(String(c.blocked).trim()));
+const sellableItems = () => state.items.filter(i=>!i.blocked && !i.salesBlocked);
+function dialog(title) {
+  $('dialog-title').textContent=title; const body=$('dialog-body'); body.replaceChildren();
+  $('dialog').showModal(); return body;
+}
+// Native form validation handles required inputs before sending to the proxy.
+function finishForm(form,label,save) {
+  const error=node('p',undefined,'notice error'); error.hidden=true; error.setAttribute('role','alert');
+  const bar=node('div',undefined,'actions'), go=node('button',label,'btn primary'); go.type='submit';
+  bar.append(go,button('Cancel',()=>$('dialog').close())); form.append(error,bar);
+  form.onsubmit=e=>{e.preventDefault(); void busy(go,async()=>{await save(); $('dialog').close();},error);};
+}
+function navigate(view) {
+  state.view=view;
+  $('desk-view').hidden=view!=='desk'; $('quotes-view').hidden=view!=='quotes';
+  for(const v of ['desk','quotes']) {
+    const b=$('nav-'+v); if(v===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  }
+  if(view==='desk')renderDesk();else renderQuotes();
+}
+// Keep a submitted record in view even if it is still Queued and the previous
+// filter was limited to requests needing human attention.
+async function submitRequest(customerNo,userPrompt) {
+  const task=await api('/api/portal/tasks',{customerNo,userPrompt});
+  state.selected=task.id; $('filter').value='all'; state.tasks=[task,...state.tasks.filter(t=>t.id!==task.id)];
+  navigate('desk'); note($('notice'),'Request '+task.entryNo+' submitted. You can follow its progress below.');
+  void refresh();
+}
+// A guided item-and-quantity entry works without knowing a SKU. Free text is
+// available for multi-item requests and customer-specific instructions.
+async function compose() {
+  await catalog();
+  const body=dialog('New sales request'), form=node('form'); body.append(form);
+  const customer=field(form,'Customer',options(availableCustomers(),c=>c.name+' · '+c.no));
+  const kind=node('select'); kind.add(new Option('Choose an item and quantity','item')); kind.add(new Option('Describe the request in my own words','text')); field(form,'Request type',kind);
+  const structured=node('div'), free=node('div'); form.append(structured,free);
+  const item=field(structured,'Item',options(sellableItems(),i=>i.description+' · '+i.no));
+  const qty=node('input'); qty.type='number'; qty.step='any'; qty.min='0.00001'; qty.required=true; qty.value='1'; field(structured,'Quantity in base units',qty);
+  const stock=node('p',undefined,'help'); structured.append(stock);
+  item.onchange=()=>{const i=state.items.find(row=>row.no===item.value);stock.textContent=i?'BC currently shows '+i.inventory+' base units in inventory.':'';};
+  const prompt=node('textarea'); prompt.rows=4;prompt.maxLength=1024;prompt.placeholder='For example, quote two bicycles and include our purchase reference.';field(free,'What does the customer need?',prompt);
+  function setMode(){const typed=kind.value==='text'; free.hidden=!typed; structured.hidden=typed; item.disabled=qty.disabled=typed;prompt.disabled=!typed;prompt.required=typed;}
+  kind.onchange=setMode;setMode();
+  finishForm(form,'Submit request',async()=>{
+    const text=kind.value==='text'?prompt.value.trim():'Quote '+qty.value+' base units of item ['+item.value+'].';
+    if(!text)throw new Error('Describe the items and quantities you need.');
+    await submitRequest(customer.value,text);
+  });
+}
+// One-click rehearsals remain real staging inserts, using live stock and credit.
+async function scenario(exception) {
+  await catalog();
+  const eligible=availableCustomers().sort((a,b)=>Number(Number(b.creditLimitLcy)===0)-Number(Number(a.creditLimitLcy)===0));
+  for(const i of sellableItems().filter(i=>i.inventory>=1 && i.unitPrice>0)){
+    const c=eligible.find(c=>!Number(c.creditLimitLcy) || Number(c.balanceLcy)+2*Number(i.unitPrice)<=Number(c.creditLimitLcy));
+    if(c){await submitRequest(c.no,'Quote '+(exception?Math.floor(i.inventory)+1:1)+' base units of item ['+i.no+'].');return;}
+  }
+  throw new Error('No customer and in-stock item pair is available for this sample. Start a new request to choose your own.');
+}
+// A snapshot opened in a modal retains its own ETag while background reads
+// update the desk. Both structured and advanced JSON edits share one save route.
+function proposalOf(t) { try {return JSON.parse(t.proposedQuoteJson) || {};}catch{return {};} }
+async function editProposal(t) {
+  await catalog();
+  const body=dialog('Edit proposal · Request '+t.entryNo), form=node('form');body.append(form);
+  form.append(node('p','Save a draft for '+nameOf(t)+'. You can approve it separately after reviewing the changes.','help'));
+  const draft=proposalOf(t), fields=node('div'), rawBox=node('div'), switcher=button('Use JSON editor',toggleMode,'text-btn');form.append(fields,rawBox,switcher);
+  const ref=node('input');ref.maxLength=35;ref.value=draft.externalDocumentNo||'';field(fields,'External reference (optional)',ref);
+  const desc=node('textarea');desc.rows=2;desc.value=draft.workDescription||'';field(fields,'Work description',desc);
+  const lines=node('div');fields.append(lines,button('Add item',()=>addLine({quantity:1}),'text-btn'));
+  const raw=node('textarea');raw.rows=11;raw.className='json';field(rawBox,'Proposal JSON',raw);rawBox.hidden=true;
+  // Each draft row chooses a catalog key and a positive base-unit quantity.
+  function addLine(line){
+    const row=node('div',undefined,'edit-line'), choice=options(sellableItems(),i=>i.description+' · '+i.no,line.itemNo);
+    const qty=node('input');qty.type='number';qty.min='0.00001';qty.step='any';qty.required=true;qty.value=line.quantity??1;
+    field(row,'Item',choice);field(row,'Quantity',qty);row.append(button('Remove',()=>row.remove(),'text-btn'));lines.append(row);
+  }
+  function fromFields(){
+    return {...draft,customerNo:t.customerNo,externalDocumentNo:ref.value,workDescription:desc.value,lines:[...lines.children].map(row=>({itemNo:row.querySelector('select').value,quantity:Number(row.querySelector('input').value)}))};
+  }
+  // Switching modes preserves changes. Malformed raw JSON stays in the editor
+  // with an inline error instead of erasing the user's text.
+  const modeError=node('p',undefined,'notice error');modeError.hidden=true;form.append(modeError);
+  function toggleMode(){
+    if(rawBox.hidden){raw.value=JSON.stringify(fromFields(),null,2);rawBox.hidden=false;fields.hidden=true;}
+    else {
+      try {const data=JSON.parse(raw.value);if(!Array.isArray(data.lines)||data.customerNo!==t.customerNo)throw new Error();ref.value=data.externalDocumentNo||'';desc.value=data.workDescription||'';lines.replaceChildren();data.lines.forEach(addLine);}
+      catch {note(modeError,'Use valid proposal JSON with the original customer and an array of item lines.',true);return;}
+      rawBox.hidden=true;fields.hidden=false;
+    }
+    note(modeError,'');for(const c of fields.querySelectorAll('input,textarea,select'))c.disabled=fields.hidden;
+    switcher.textContent=rawBox.hidden?'Use JSON editor':'Use item editor';
+  }
+  (draft.lines||[]).forEach(addLine);
+  finishForm(form,'Save draft',async()=>{
+    let data;
+    try{data=rawBox.hidden?fromFields():JSON.parse(raw.value);}catch{throw new Error('Enter valid JSON or switch to the item editor.');}
+    if(!Array.isArray(data.lines)||!data.lines.length)throw new Error('Add at least one item before saving.');
+    const updated=await api(endpoint(t,'draft'),{etag:t['@odata.etag'],proposedQuoteJson:JSON.stringify(data)});
+    acceptUpdate(updated,'Draft saved. Request '+t.entryNo+' is ready for review.');
+  });
+}
+// A clarification keeps the original question visible and binds the note to the
+// version the reviewer saw. BC schedules another run after saving the reply.
+function reply(t) {
+  const body=dialog('Reply to request '+t.entryNo), form=node('form');body.append(form);
+  form.append(node('p',t.agentReasoning||'Clarify the item or quantity to continue.'));
+  const input=node('textarea');input.rows=3;input.required=true;input.maxLength=1024;input.placeholder='For example, quote one base unit of the original item.';field(form,'Your guidance',input);
+  const request=requestedItem(t);
+  if(request && request.quantity>request.item.inventory && request.item.inventory>0 && !request.item.blocked && !request.item.salesBlocked){
+    const item=request.item;
+    form.append(button('Use available quantity ('+item.inventory+')',()=>{
+      input.value='Quote '+item.inventory+' base units of item ['+item.no+'] instead.';input.focus();
+    },'text-btn'));
+  }
+  finishForm(form,'Send reply & recheck',async()=>{
+    if(!input.value.trim())throw new Error('Enter your guidance before sending.');
+    const updated=await api(endpoint(t,'intervene'),{etag:t['@odata.etag'],humanOverrideNote:input.value.trim()});
+    acceptUpdate(updated,'Reply saved. The assistant will check request '+t.entryNo+' again.');
+  });
+}
+function acceptUpdate(updated,feedback) {
+  state.tasks=state.tasks.map(t=>t.id===updated.id?updated:t);state.selected=updated.id;$('filter').value='all';
+  note($('notice'),feedback);renderDesk();void refresh();
+}
+
+// Translate API state into one concrete next step. Processing rows require no
+// user action; only a ready draft exposes the real quote creation command.
+function renderDetail(t) {
+  const panel=$('detail');panel.replaceChildren();
+  if(!t){panel.append(node('h2','Select a request'),node('p','Choose a request from the list, change the filter, or start a new request.','help'));return;}
+  const top=node('div',undefined,'spread');top.append(node('span','Request '+t.entryNo+' · Customer '+t.customerNo,'meta'),node('span',statusText(t),'tag '+t.status));
+  const request=requestedItem(t);
+  const prompt=request?'Requested '+request.quantity+' base units of '+request.item.description+' ('+request.item.no+').':t.userPrompt;
+  panel.append(top,node('h2',nameOf(t)),node('p',prompt,'prompt'));
+  const next=node('div',undefined,'next '+t.status);
+  const steps={
+    Queued:['Waiting for the assistant','The request is in the BC queue. This page updates automatically.'],
+    Processing:['Checking credit and stock','The assistant is checking the customer and catalog in Business Central.'],
+    PendingReview:['Review the proposed items','Check the items and quantities below. You can save changes or approve the draft to create a sales quote.'],
+    InterventionRequired:['Answer the assistant’s question',t.agentReasoning||'Specify the item or quantity the customer needs.'],
+    Executed:['Sales quote '+(t.createdQuoteNo||'created'),'The approved document is available in Business Central.'],
+    Failed:['Review the problem',t.errorMessage||'The assistant could not complete this request.'],
+    Rejected:['Proposal declined','This request is closed. Start a new request if the customer needs a different quote.']};
+  const step=steps[t.status]||[statusText(t),'Open the BC workbench for more details.'];
+  next.append(node('h3',step[0]),node('p',step[1]));panel.append(next);
+  if(request && t.status==='InterventionRequired')next.append(node('p','BC inventory · '+request.item.inventory+' base units of '+request.item.description,'help'));
+  const draft=proposalOf(t), rows=Array.isArray(draft.lines)?draft.lines:[];
+  if(rows.length){
+    const section=node('section',undefined,'section');
+    // BC retains the prior review while a clarification is being processed.
+    // Label those lines so users know a new proposal is still on its way.
+    section.append(node('h3',['Queued','Processing'].includes(t.status)?'Previous draft items':'Proposed items'));
+    const wrap=node('div',undefined,'table-wrap'),table=node('table'),thead=table.createTHead(),head=thead.insertRow();
+    for(const txt of ['Item','Item no.','Base units'])head.append(node('th',txt));
+    const tbody=table.createTBody();for(const line of rows){const row=tbody.insertRow();row.append(node('td',itemName(line.itemNo)),node('td',line.itemNo),node('td',String(line.quantity)));}
+    wrap.append(table);section.append(wrap);
+    if(draft.workDescription)section.append(node('p',draft.workDescription,'help'));
+    if(draft.externalDocumentNo)section.append(node('p','External reference · '+draft.externalDocumentNo,'help'));
+    panel.append(section);
+  }
+  const actions=node('div',undefined,'actions'),error=node('p',undefined,'notice error');error.hidden=true;error.setAttribute('role','alert');
+  if(t.status==='PendingReview'){
+    const ok=button('Approve & create sales quote',()=>busy(ok,async()=>{
+      const updated=await api(endpoint(t,'approve'),{etag:t['@odata.etag']});
+      acceptUpdate(updated,'Sales quote '+updated.createdQuoteNo+' created in Business Central.');
+    },error),'btn primary');
+    const edit=button('Edit proposal',()=>busy(edit,()=>editProposal(t),error));actions.append(edit,ok);
+  } else if(t.status==='InterventionRequired')actions.append(button('Reply to question',()=>reply(t),'btn primary'));
+  else if(t.status==='Executed')actions.append(button('Find quote '+t.createdQuoteNo,()=>{
+    navigate('quotes');const row=document.getElementById('quote-'+t.createdQuoteNo);if(row){row.focus();row.scrollIntoView({block:'nearest'});}
+  }));
+  else if(t.status==='Failed'||t.status==='Rejected'){
+    const start=button('Start a new request',()=>busy(start,compose,error));actions.append(start);
+  }
+  panel.append(actions,error);
+  if(t.humanOverrideNote)panel.append(node('p','Last reply · '+t.humanOverrideNote,'help'));
+  // Technical data is available on demand; the first screen stays focused on the decision.
+  const checks=node('details',undefined,'facts');checks.append(node('summary','Assistant review and original checks'));
+  if(t.agentReasoning)checks.append(node('p',t.agentReasoning));
+  if(['PendingReview','InterventionRequired','Executed'].includes(t.status))checks.append(node('p','Confidence · '+Math.round(Number(t.confidenceScore)*100)+'%','meta'));
+  let evidence={};try{evidence=JSON.parse(t.fieldJustificationsJson||'{}')||{};}catch{/* Older stored text may lack a JSON object. */}
+  const list=node('ul');for(const value of Object.values(evidence))list.append(node('li',String(value)));
+  if(list.childElementCount)checks.append(list);
+  if(t.agentReasoning||list.childElementCount)panel.append(checks);
+}
+let listSignature='',detailSignature='';
+// Re-render only when visible data changes so polling preserves focus, selection
+// and expanded evidence. A mobile selection brings the detail into view.
+function renderDesk(){
+  const filter=$('filter').value;
+  const records=state.tasks.filter(t=>filter==='all'||(filter==='attention'&&pending(t))||(filter==='running'&&['Queued','Processing'].includes(t.status))||(filter==='done'&&t.status==='Executed'));
+  if(!records.some(t=>t.id===state.selected))state.selected=(records.find(pending)||records[0])?.id||null;
+  const sig=JSON.stringify([state.selected,filter,state.catalogVersion,records.map(t=>[t.id,t['@odata.etag']])]);
+  if(sig!==listSignature){
+    listSignature=sig;const queue=$('queue'),focused=document.activeElement?.dataset.requestId;queue.replaceChildren();
+    $('task-count').textContent=records.length+' shown';
+    for(const t of records){
+      const b=button('',()=>{
+        state.selected=t.id;renderDesk();
+        if(matchMedia('(max-width:650px)').matches){$('detail').focus();$('detail').scrollIntoView({block:'start'});}
+      },'queue-btn');
+      b.dataset.requestId=t.id;b.setAttribute('aria-current',String(t.id===state.selected));
+      const request=requestedItem(t);
+      b.append(node('span',statusText(t),'tag '+t.status),node('strong',request?request.quantity+' × '+request.item.description:t.userPrompt),node('small','Request '+t.entryNo+' · '+nameOf(t)));queue.append(b);
+      if(focused===t.id)b.focus({preventScroll:true});
+    }
+    if(!records.length)queue.append(node('p',filter==='all'?'No requests yet. Choose New request to begin.':'No requests match this filter.','empty'));
+  }
+  const t=records.find(row=>row.id===state.selected);
+  const detailKey=JSON.stringify([t?.id,t?.['@odata.etag'],state.catalogVersion]);
+  if(detailKey!==detailSignature){detailSignature=detailKey;renderDetail(t);}
+}
+// Draw official quote totals and link back to their request when it appears in
+// the recent queue. Other native quotes remain visible in the same ledger.
+let quoteSignature='';
+function renderQuotes(){
+  const sig=JSON.stringify([state.quotes.map(q=>[q.id,q['@odata.etag'],q.amountIncludingVat,q.status]),state.tasks.map(t=>[t.id,t.createdQuoteNo])]);
+  if(sig===quoteSignature)return;quoteSignature=sig;
+  const body=$('quotes');body.replaceChildren();$('quote-count').textContent=String(state.quotes.length);
+  for(const q of state.quotes){
+    const row=node('tr');row.id='quote-'+q.no;row.tabIndex=-1;
+    for(const txt of [q.no,q.sellToCustomerName,new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}).format(q.amountIncludingVat)+' '+(q.currencyCode||'LCY'),q.status])row.append(node('td',txt));
+    const cell=node('td'),task=state.tasks.find(t=>t.createdQuoteNo===q.no);
+    if(task)cell.append(button('Request '+task.entryNo,()=>{state.selected=task.id;$('filter').value='all';navigate('desk');$('detail').focus();},'text-btn'));
+    else cell.textContent='—';
+    row.append(cell);body.append(row);
+  }
+  $('quote-empty').hidden=Boolean(state.quotes.length);$('quote-empty').textContent='No sales quotes yet. Approved requests appear here.';
+}
+// Update each successful projection independently, keeping the last good data
+// visible during a short BC publication or Windows authentication interruption.
+let refreshing=false,again=false;
+async function refresh(){
+  if(refreshing){again=true;return;}refreshing=true;
+  const issues=[];
+  try{
+    await Promise.all([
+      api('/api/health').then(h=>{
+        $('connection').textContent=h.bcConnected?'BC280 connected':'BC280 offline';$('dot').classList.toggle('online',!!h.bcConnected);
+        $('connection').title='Business Central 28.0 · '+h.llmMode;
+        state.mode=h.llmMode;
+        $('mode').textContent=h.llmMode==='LOCAL'?'· Local assistant':h.llmMode==='CLOUD_HYBRID'?'· Cloud assistant':'';
+        $('mode').title=h.llmMode||'';
+        if(!h.bcConnected)issues.push(h.detail||'Business Central is offline.');
+        if(!h.llmConfigured)issues.push('The worker needs an inference key before it can prepare new proposals.');
+      }).catch(()=>{$('connection').textContent='Connection unavailable';$('dot').classList.remove('online');issues.push('The worker could not check Business Central.');}),
+      api('/api/portal/tasks').then(rows=>{state.tasks=rows;renderDesk();if(state.view==='quotes')renderQuotes();}).catch(e=>issues.push('Requests could not refresh. '+e.message)),
+      api('/api/portal/quotes').then(rows=>{state.quotes=rows;renderQuotes();}).catch(e=>issues.push('Sales quotes could not refresh. '+e.message))
+    ]);
+    note($('setup'),issues.join(' '),true);$('sync').textContent=issues.length?'Some data could not refresh.':'Business Central 28.0 · Updated '+new Date().toLocaleTimeString();
+  }finally{refreshing=false;if(again){again=false;void refresh();}}
+}
+// A short guide uses the same labels as the working controls and links people
+// who prefer the native client directly to the published workbench.
+function guide(){
+  const body=dialog('How to prepare a sales quote');
+  const steps=node('ol');steps.style.paddingLeft='1.4rem';
+  for(const text of ['Choose New request, select a customer, then enter the items and quantities.',
+    'Open the request in the desk. If it needs your reply, answer the question so the assistant can check it again.',
+    'When it is ready for review, check the items. Edit proposal saves changes. Approve & create sales quote creates the official document.',
+    'Open Sales quotes to find the quote number and amount including VAT.'])steps.append(node('li',text));
+  body.append(steps,node('p','Connected service · Business Central 28.0 · '+(state.mode||'Checking inference mode'),'help'));
+  const a=node('a','Open BC workbench','btn');a.href='http://localhost:8080/BC280/?page=50203';a.target='_blank';a.rel='noopener';body.append(a);
+}
+$('open-request').onclick=()=>busy($('open-request'),compose);
+$('standard').onclick=()=>busy($('standard'),()=>scenario(false));$('exception').onclick=()=>busy($('exception'),()=>scenario(true));
+$('nav-desk').onclick=()=>navigate('desk');$('nav-quotes').onclick=()=>navigate('quotes');$('guide').onclick=guide;
+$('close').onclick=()=>$('dialog').close();$('filter').onchange=renderDesk;$('refresh').onclick=refresh;
+void refresh(); void catalog().catch(()=>{/* Request numbers remain usable until catalog reads recover. */});setInterval(refresh,5000);
+</script></body></html>
